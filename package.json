@@ -13,6 +13,8 @@
     "build:api": "npm run build --workspace=@listing/api",
     "build:web": "npm run build --workspace=@listing/web",
     "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "postinstall": "npm run build:shared",
+    "typecheck": "tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "prisma:generate": "npm run prisma:generate --workspace=@listing/api",
     "prisma:migrate": "npm run prisma:migrate --workspace=@listing/api",
     "prisma:seed": "npm run prisma:seed --workspace=@listing/api",

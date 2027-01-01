@@ -1,6 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "incremental": false,
+    "declarationMap": true,
     "module": "CommonJS",
     "moduleResolution": "Node",
     "outDir": "./dist",
