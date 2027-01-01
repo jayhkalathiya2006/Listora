@@ -1337,7 +1337,7 @@ export function CorbelAuthShell({
         </div>
       )}
 
-      <motion.div
+      <motion.main
         className="w-full max-w-md space-y-6"
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -1353,7 +1353,7 @@ export function CorbelAuthShell({
         </div>
 
         <div className="cb-pane p-6 sm:p-7">{children}</div>
-      </motion.div>
+      </motion.main>
     </div>
   );
 }

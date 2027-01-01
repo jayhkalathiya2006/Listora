@@ -239,8 +239,13 @@ export default function ListingsManagementPage() {
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-mono">
                             {item.externalListingId}
                             {item.externalListingUrl && (
-                              <a href={item.externalListingUrl} target="_blank" rel="noreferrer">
-                                <ExternalLink className="h-3 w-3" />
+                              <a
+                                href={item.externalListingUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="View external marketplace listing"
+                              >
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
                               </a>
                             )}
                           </span>
