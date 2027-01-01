@@ -1,0 +1,30 @@
+{
+  "name": "online-seller-listing-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace=@listing/api",
+    "dev:web": "npm run dev --workspace=@listing/web",
+    "build:shared": "npm run build --workspace=@listing/shared",
+    "build:api": "npm run build --workspace=@listing/api",
+    "build:web": "npm run build --workspace=@listing/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "prisma:generate": "npm run prisma:generate --workspace=@listing/api",
+    "prisma:migrate": "npm run prisma:migrate --workspace=@listing/api",
+    "prisma:seed": "npm run prisma:seed --workspace=@listing/api",
+    "test:api": "npm run test --workspace=@listing/api",
+    "test:e2e": "playwright test",
+    "test:e2e:report": "playwright show-report",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

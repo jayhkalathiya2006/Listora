@@ -1,0 +1,857 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum ActorType {
+  USER
+  SUPER_ADMIN
+  SYSTEM
+}
+
+enum MarketplaceCode {
+  AMAZON
+  FLIPKART
+  MEESHO
+  SHOPIFY
+}
+
+enum ApiAvailabilityStatus {
+  LIVE
+  SANDBOX_ONLY
+  PARTNER_PENDING
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  REAUTH_REQUIRED
+  ERROR
+}
+
+enum AccountEnvironmentMode {
+  SANDBOX
+  LIVE
+}
+
+enum ProductStatus {
+  DRAFT
+  READY
+  ARCHIVED
+}
+
+enum ProductSource {
+  MANUAL
+  BULK_EXCEL
+  BULK_CSV
+  DUPLICATED
+}
+
+enum ImportFileType {
+  XLSX
+  CSV
+}
+
+enum ImportJobStatus {
+  UPLOADED
+  MAPPED
+  VALIDATED
+  COMPLETED
+  FAILED
+}
+
+enum ImportRowStatus {
+  VALID
+  INVALID
+  IMPORTED
+}
+
+enum MappingValidationStatus {
+  VALID
+  INVALID
+  WARNINGS
+}
+
+enum PublishBatchStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  PARTIAL_SUCCESS
+  FAILED
+}
+
+enum ListingStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+  REJECTED
+}
+
+enum ListingHistoryEventStatus {
+  PUBLISHED
+  FAILED
+  REJECTED
+  RETRIED
+}
+
+enum BillingCycle {
+  FREE
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentGateway {
+  RAZORPAY
+  STRIPE
+  MANUAL_ADMIN
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum CancellationStatus {
+  REQUESTED
+  PROCESSED
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+enum TicketCategory {
+  GENERAL
+  LISTING
+  ACCOUNT
+  BILLING
+  REFUND
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketSenderType {
+  USER
+  SUPER_ADMIN
+}
+
+enum NotificationType {
+  LISTING_RESULT
+  ACCOUNT_REAUTH
+  PLAN_EXPIRY
+  PAYMENT
+  SUPPORT_REPLY
+  PLATFORM_UPDATE
+}
+
+// ==========================================
+// A. IDENTITY, SECURITY & ADMIN GOVERNANCE
+// ==========================================
+
+model User {
+  id               String     @id @default(uuid()) @db.Uuid
+  fullName         String     @map("full_name") @db.VarChar(120)
+  email            String     @unique @db.VarChar(255)
+  passwordHash     String     @map("password_hash")
+  phone            String?    @db.VarChar(30)
+  status           UserStatus @default(ACTIVE)
+  suspensionReason String?    @map("suspension_reason")
+  emailVerifiedAt  DateTime?  @map("email_verified_at") @db.Timestamptz()
+  lastLoginAt      DateTime?  @map("last_login_at") @db.Timestamptz()
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz()
+
+  sessions                UserSession[]
+  passwordResetTokens     PasswordResetToken[]
+  statusLogs              UserStatusLog[]
+  companyProfile          CompanyProfile?
+  notificationPreferences UserNotificationPreference?
+  sellerAccounts          SellerAccount[]
+  oauthStates             OAuthState[]
+  products                Product[]
+  bulkImportJobs          BulkImportJob[]
+  publishBatches          PublishBatch[]
+  listingRecords          ListingRecord[]
+  listingHistoryRecords   ListingHistoryRecord[]
+  subscriptions           UserSubscription[]
+  payments                Payment[]
+  invoices                Invoice[]
+  cancellationRequests    PlanCancellationRequest[]
+  refundRequests          RefundRequest[]
+  supportTickets          SupportTicket[]
+  notifications           Notification[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address") @db.VarChar(64)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz()
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz()
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz()
+  usedAt    DateTime? @map("used_at") @db.Timestamptz()
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model SuperAdmin {
+  id                 String    @id @default(uuid()) @db.Uuid
+  fullName           String    @map("full_name") @db.VarChar(120)
+  email              String    @unique @db.VarChar(255)
+  passwordHash       String    @map("password_hash")
+  mfaSecretEncrypted String?   @map("mfa_secret_encrypted")
+  mfaEnabled         Boolean   @default(false) @map("mfa_enabled")
+  isActive           Boolean   @default(true) @map("is_active")
+  lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz()
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  sessions              SuperAdminSession[]
+  userStatusChanges     UserStatusLog[]
+  assignedSubscriptions UserSubscription[]
+  reviewedRefunds       RefundRequest[]
+  assignedTickets       SupportTicket[]
+  notifications         Notification[]
+
+  @@map("super_admins")
+}
+
+model SuperAdminSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  adminId          String    @map("admin_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  ipAddress        String?   @map("ip_address") @db.VarChar(64)
+  userAgent        String?   @map("user_agent")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz()
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz()
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  admin SuperAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@map("super_admin_sessions")
+}
+
+model UserStatusLog {
+  id             String     @id @default(uuid()) @db.Uuid
+  userId         String     @map("user_id") @db.Uuid
+  adminId        String     @map("admin_id") @db.Uuid
+  previousStatus UserStatus @map("previous_status")
+  newStatus      UserStatus @map("new_status")
+  reason         String
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admin SuperAdmin @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("user_status_logs")
+}
+
+model AuditLog {
+  id           String    @id @default(uuid()) @db.Uuid
+  actorType    ActorType @map("actor_type")
+  actorId      String?   @map("actor_id") @db.Uuid
+  action       String    @db.VarChar(100)
+  resourceType String    @map("resource_type") @db.VarChar(80)
+  resourceId   String?   @map("resource_id") @db.Uuid
+  metadata     Json?     @db.JsonB
+  ipAddress    String?   @map("ip_address") @db.VarChar(64)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([createdAt])
+  @@index([actorType, actorId])
+  @@map("audit_logs")
+}
+
+// ==========================================
+// B. COMPANY PROFILE, BRANDING & PREFERENCES
+// ==========================================
+
+model CompanyProfile {
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @unique @map("user_id") @db.Uuid
+  companyName           String   @map("company_name") @db.VarChar(160)
+  logoStorageKey        String?  @map("logo_storage_key")
+  description           String?
+  businessEmail         String?  @map("business_email") @db.VarChar(255)
+  contactNumber         String?  @map("contact_number") @db.VarChar(40)
+  websiteUrl            String?  @map("website_url")
+  detectedPrimaryHex    String?  @map("detected_primary_hex") @db.Char(7)
+  detectedSecondaryHex  String?  @map("detected_secondary_hex") @db.Char(7)
+  primaryColorHex       String   @default("#2563EB") @map("primary_color_hex") @db.Char(7)
+  secondaryColorHex     String   @default("#0F172A") @map("secondary_color_hex") @db.Char(7)
+  isCustomTheme         Boolean  @default(false) @map("is_custom_theme")
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("company_profiles")
+}
+
+model UserNotificationPreference {
+  userId                  String   @id @map("user_id") @db.Uuid
+  listingAlerts           Boolean  @default(true) @map("listing_alerts")
+  accountConnectionAlerts Boolean  @default(true) @map("account_connection_alerts")
+  planExpiryAlerts        Boolean  @default(true) @map("plan_expiry_alerts")
+  paymentAlerts           Boolean  @default(true) @map("payment_alerts")
+  supportReplyAlerts      Boolean  @default(true) @map("support_reply_alerts")
+  platformUpdates         Boolean  @default(true) @map("platform_updates")
+  emailEnabled            Boolean  @default(true) @map("email_enabled")
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_preferences")
+}
+
+// ==========================================
+// C. MARKETPLACES & SELLER ACCOUNTS
+// ==========================================
+
+model Marketplace {
+  id                    String                @id @default(uuid()) @db.Uuid
+  code                  MarketplaceCode       @unique
+  displayName           String                @map("display_name") @db.VarChar(80)
+  supportsVariants      Boolean               @default(true) @map("supports_variants")
+  isActive              Boolean               @default(true) @map("is_active")
+  apiAvailabilityStatus ApiAvailabilityStatus @default(SANDBOX_ONLY) @map("api_availability_status")
+  rateLimitRpm          Int                   @default(60) @map("rate_limit_rpm")
+
+  sellerAccounts  SellerAccount[]
+  categorySchemas MarketplaceCategorySchema[]
+  productMappings ProductMarketplaceMapping[]
+  listingRecords  ListingRecord[]
+
+  @@map("marketplaces")
+}
+
+model SellerAccount {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  userId               String                 @map("user_id") @db.Uuid
+  marketplaceId        String                 @map("marketplace_id") @db.Uuid
+  accountLabel         String                 @map("account_label") @db.VarChar(120)
+  externalSellerId     String                 @map("external_seller_id") @db.VarChar(160)
+  externalStoreName    String?                @map("external_store_name") @db.VarChar(160)
+  storeUrl             String?                @map("store_url")
+  environmentMode      AccountEnvironmentMode @default(SANDBOX) @map("environment_mode")
+  grantedScopes        String?                @map("granted_scopes")
+  connectionStatus     ConnectionStatus       @default(CONNECTED) @map("connection_status")
+  lastErrorMessage     String?                @map("last_error_message")
+  lastSyncedAt         DateTime?              @map("last_synced_at") @db.Timestamptz()
+  encryptedCredentials String                 @map("encrypted_credentials")
+  credentialsIv        String                 @map("credentials_iv")
+  credentialsTag       String                 @map("credentials_tag")
+  keyVersion           Int                    @default(1) @map("key_version")
+  tokenExpiresAt       DateTime?              @map("token_expires_at") @db.Timestamptz()
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz()
+  disconnectedAt       DateTime?              @map("disconnected_at") @db.Timestamptz()
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  marketplace    Marketplace     @relation(fields: [marketplaceId], references: [id], onDelete: Restrict)
+  listingRecords ListingRecord[]
+
+  @@unique([userId, marketplaceId, externalSellerId])
+  @@index([userId])
+  @@map("seller_accounts")
+}
+
+model OAuthState {
+  id                 String          @id @default(uuid()) @db.Uuid
+  stateTokenHash     String          @unique @map("state_token_hash")
+  userId             String          @map("user_id") @db.Uuid
+  marketplaceCode    MarketplaceCode @map("marketplace_code")
+  accountLabel       String          @map("account_label") @db.VarChar(120)
+  shopDomain         String?         @map("shop_domain") @db.VarChar(255)
+  reconnectAccountId String?         @map("reconnect_account_id") @db.Uuid
+  expiresAt          DateTime        @map("expires_at") @db.Timestamptz()
+  usedAt             DateTime?       @map("used_at") @db.Timestamptz()
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("oauth_states")
+}
+
+model MarketplaceCategorySchema {
+  id                  String   @id @default(uuid()) @db.Uuid
+  marketplaceId       String   @map("marketplace_id") @db.Uuid
+  categoryCode        String   @map("category_code") @db.VarChar(120)
+  categoryName        String   @map("category_name") @db.VarChar(255)
+  requiredFieldsSchema Json    @map("required_fields_schema") @db.JsonB
+  variantAxes         Json     @map("variant_axes") @db.JsonB
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  marketplace Marketplace @relation(fields: [marketplaceId], references: [id], onDelete: Cascade)
+
+  @@unique([marketplaceId, categoryCode])
+  @@map("marketplace_category_schemas")
+}
+
+// ==========================================
+// D. PRODUCT CATALOG & SMART MAPPING
+// ==========================================
+
+model Product {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  title         String        @db.VarChar(255)
+  description   String
+  sku           String        @db.VarChar(100)
+  category      String        @db.VarChar(120)
+  subcategory   String?       @db.VarChar(120)
+  price         Decimal       @db.Decimal(12, 2)
+  currency      String        @default("INR") @db.Char(3)
+  stockQuantity Int           @default(0) @map("stock_quantity")
+  attributes    Json          @default("{}") @db.JsonB
+  status        ProductStatus @default(DRAFT)
+  source        ProductSource @default(MANUAL)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user                User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  variants            ProductVariant[]
+  images              ProductImage[]
+  marketplaceMappings ProductMarketplaceMapping[]
+  listingRecords      ListingRecord[]
+  importRows          BulkImportRow[]
+
+  @@unique([userId, sku])
+  @@index([userId, status])
+  @@map("products")
+}
+
+model ProductVariant {
+  id            String   @id @default(uuid()) @db.Uuid
+  productId     String   @map("product_id") @db.Uuid
+  variantSku    String   @map("variant_sku") @db.VarChar(100)
+  size          String?  @db.VarChar(60)
+  color         String?  @db.VarChar(60)
+  customOptions Json?    @map("custom_options") @db.JsonB
+  priceOverride Decimal? @map("price_override") @db.Decimal(12, 2)
+  stockQuantity Int      @default(0) @map("stock_quantity")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, variantSku])
+  @@map("product_variants")
+}
+
+model ProductImage {
+  id               String   @id @default(uuid()) @db.Uuid
+  productId        String   @map("product_id") @db.Uuid
+  storageKey       String   @map("storage_key")
+  originalFilename String   @map("original_filename") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(64)
+  sizeBytes        Int      @map("size_bytes")
+  sortOrder        Int      @default(0) @map("sort_order")
+  isPrimary        Boolean  @default(false) @map("is_primary")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+model ProductMarketplaceMapping {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  productId          String                  @map("product_id") @db.Uuid
+  marketplaceId      String                  @map("marketplace_id") @db.Uuid
+  targetCategoryCode String                  @map("target_category_code") @db.VarChar(120)
+  mappedFields       Json                    @map("mapped_fields") @db.JsonB
+  validationStatus   MappingValidationStatus @default(INVALID) @map("validation_status")
+  validationErrors   Json?                   @map("validation_errors") @db.JsonB
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.Timestamptz()
+
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  marketplace Marketplace @relation(fields: [marketplaceId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, marketplaceId])
+  @@map("product_marketplace_mappings")
+}
+
+// ==========================================
+// E. EXCEL / CSV BULK IMPORT
+// ==========================================
+
+model BulkImportJob {
+  id               String          @id @default(uuid()) @db.Uuid
+  userId           String          @map("user_id") @db.Uuid
+  originalFilename String          @map("original_filename") @db.VarChar(255)
+  fileType         ImportFileType  @map("file_type")
+  storageKey       String          @map("storage_key")
+  columnMapping    Json            @default("{}") @map("column_mapping") @db.JsonB
+  status           ImportJobStatus @default(UPLOADED)
+  totalRows        Int             @default(0) @map("total_rows")
+  validRows        Int             @default(0) @map("valid_rows")
+  invalidRows      Int             @default(0) @map("invalid_rows")
+  importedCount    Int             @default(0) @map("imported_count")
+  errorReportKey   String?         @map("error_report_key")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  completedAt      DateTime?       @map("completed_at") @db.Timestamptz()
+
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rows BulkImportRow[]
+
+  @@index([userId, createdAt])
+  @@map("bulk_import_jobs")
+}
+
+model BulkImportRow {
+  id               String          @id @default(uuid()) @db.Uuid
+  jobId            String          @map("job_id") @db.Uuid
+  rowNumber        Int             @map("row_number")
+  rawData          Json            @map("raw_data") @db.JsonB
+  mappedData       Json?           @map("mapped_data") @db.JsonB
+  status           ImportRowStatus @default(INVALID)
+  errors           Json?           @db.JsonB
+  createdProductId String?         @map("created_product_id") @db.Uuid
+
+  job            BulkImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdProduct Product?      @relation(fields: [createdProductId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, status])
+  @@map("bulk_import_rows")
+}
+
+// ==========================================
+// F. PUBLISHING & 72-HOUR ISOLATED HISTORY
+// ==========================================
+
+model PublishBatch {
+  id             String             @id @default(uuid()) @db.Uuid
+  userId         String             @map("user_id") @db.Uuid
+  totalTargets   Int                @map("total_targets")
+  succeededCount Int                @default(0) @map("succeeded_count")
+  failedCount    Int                @default(0) @map("failed_count")
+  pendingCount   Int                @default(0) @map("pending_count")
+  status         PublishBatchStatus @default(QUEUED)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  completedAt    DateTime?          @map("completed_at") @db.Timestamptz()
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingRecords ListingRecord[]
+
+  @@index([userId, createdAt])
+  @@map("publish_batches")
+}
+
+model ListingRecord {
+  id                 String        @id @default(uuid()) @db.Uuid
+  userId             String        @map("user_id") @db.Uuid
+  batchId            String?       @map("batch_id") @db.Uuid
+  productId          String        @map("product_id") @db.Uuid
+  sellerAccountId    String        @map("seller_account_id") @db.Uuid
+  marketplaceId      String        @map("marketplace_id") @db.Uuid
+  status             ListingStatus @default(PENDING)
+  externalListingId  String?       @map("external_listing_id") @db.VarChar(160)
+  externalListingUrl String?       @map("external_listing_url")
+  errorCode          String?       @map("error_code") @db.VarChar(80)
+  errorMessage       String?       @map("error_message")
+  retryCount         Int           @default(0) @map("retry_count")
+  publishedAt        DateTime?     @map("published_at") @db.Timestamptz()
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  batch          PublishBatch?          @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  product        Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sellerAccount  SellerAccount          @relation(fields: [sellerAccountId], references: [id], onDelete: Cascade)
+  marketplace    Marketplace            @relation(fields: [marketplaceId], references: [id], onDelete: Restrict)
+  historyRecords ListingHistoryRecord[]
+
+  @@index([userId, status])
+  @@index([sellerAccountId])
+  @@map("listing_records")
+}
+
+model ListingHistoryRecord {
+  id                     String                    @id @default(uuid()) @db.Uuid
+  userId                 String                    @map("user_id") @db.Uuid
+  listingRecordId        String?                   @map("listing_record_id") @db.Uuid
+  marketplaceCode        MarketplaceCode           @map("marketplace_code")
+  sellerAccountLabel     String                    @map("seller_account_label") @db.VarChar(120)
+  productTitle           String                    @map("product_title") @db.VarChar(255)
+  sku                    String                    @db.VarChar(100)
+  eventStatus            ListingHistoryEventStatus @map("event_status")
+  requestPayloadSnapshot Json?                     @map("request_payload_snapshot") @db.JsonB
+  responseSnapshot       Json?                     @map("response_snapshot") @db.JsonB
+  errorDetails           String?                   @map("error_details")
+  publishedAt            DateTime                  @map("published_at") @db.Timestamptz()
+  expiresAt              DateTime                  @map("expires_at") @db.Timestamptz()
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingRecord ListingRecord? @relation(fields: [listingRecordId], references: [id], onDelete: SetNull)
+
+  @@index([expiresAt])
+  @@index([userId, publishedAt])
+  @@map("listing_history_records")
+}
+
+// ==========================================
+// G. PRICING PLANS, SUBSCRIPTIONS & REFUNDS
+// ==========================================
+
+model PricingPlan {
+  id                String       @id @default(uuid()) @db.Uuid
+  code              String       @unique @db.VarChar(40)
+  name              String       @db.VarChar(100)
+  description       String?
+  priceAmount       Decimal      @default(0) @map("price_amount") @db.Decimal(10, 2)
+  currency          String       @default("INR") @db.Char(3)
+  billingCycle      BillingCycle @default(FREE) @map("billing_cycle")
+  validityDays      Int?         @map("validity_days")
+  maxSellerAccounts Int?         @map("max_seller_accounts")
+  features          Json         @default("{}") @db.JsonB
+  isFreePlan        Boolean      @default(false) @map("is_free_plan")
+  isPublic          Boolean      @default(false) @map("is_public")
+  isActive          Boolean      @default(true) @map("is_active")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  subscriptions UserSubscription[]
+
+  @@map("pricing_plans")
+}
+
+model UserSubscription {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String             @map("user_id") @db.Uuid
+  planId            String             @map("plan_id") @db.Uuid
+  assignedByAdminId String?            @map("assigned_by_admin_id") @db.Uuid
+  status            SubscriptionStatus @default(ACTIVE)
+  startsAt          DateTime           @map("starts_at") @db.Timestamptz()
+  expiresAt         DateTime?          @map("expires_at") @db.Timestamptz()
+  cancelledAt       DateTime?          @map("cancelled_at") @db.Timestamptz()
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user                 User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                 PricingPlan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  assignedByAdmin      SuperAdmin?               @relation(fields: [assignedByAdminId], references: [id], onDelete: SetNull)
+  payments             Payment[]
+  cancellationRequests PlanCancellationRequest[]
+  refundRequests       RefundRequest[]
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+  @@map("user_subscriptions")
+}
+
+model Payment {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @map("user_id") @db.Uuid
+  subscriptionId   String         @map("subscription_id") @db.Uuid
+  gateway          PaymentGateway @default(RAZORPAY)
+  gatewayPaymentId String?        @map("gateway_payment_id") @db.VarChar(160)
+  amount           Decimal        @db.Decimal(10, 2)
+  currency         String         @default("INR") @db.Char(3)
+  status           PaymentStatus  @default(PENDING)
+  paidAt           DateTime?      @map("paid_at") @db.Timestamptz()
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription   UserSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  invoice        Invoice?
+  refundRequests RefundRequest[]
+
+  @@index([userId, createdAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id            String   @id @default(uuid()) @db.Uuid
+  paymentId     String   @unique @map("payment_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  invoiceNumber String   @unique @map("invoice_number") @db.VarChar(60)
+  pdfStorageKey String   @map("pdf_storage_key")
+  issuedAt      DateTime @default(now()) @map("issued_at") @db.Timestamptz()
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("invoices")
+}
+
+model PlanCancellationRequest {
+  id             String             @id @default(uuid()) @db.Uuid
+  subscriptionId String             @map("subscription_id") @db.Uuid
+  userId         String             @map("user_id") @db.Uuid
+  reason         String
+  status         CancellationStatus @default(REQUESTED)
+  requestedAt    DateTime           @default(now()) @map("requested_at") @db.Timestamptz()
+  processedAt    DateTime?          @map("processed_at") @db.Timestamptz()
+
+  subscription UserSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("plan_cancellation_requests")
+}
+
+model RefundRequest {
+  id                 String       @id @default(uuid()) @db.Uuid
+  userId             String       @map("user_id") @db.Uuid
+  subscriptionId     String       @map("subscription_id") @db.Uuid
+  paymentId          String?      @map("payment_id") @db.Uuid
+  ticketId           String       @unique @map("ticket_id") @db.Uuid
+  reason             String
+  purchaseOrAnchorAt DateTime     @map("purchase_or_anchor_at") @db.Timestamptz()
+  requestedAt        DateTime     @default(now()) @map("requested_at") @db.Timestamptz()
+  hoursElapsed       Decimal      @map("hours_elapsed") @db.Decimal(8, 2)
+  isWithin28hWindow  Boolean      @map("is_within_28h_window")
+  status             RefundStatus @default(PENDING)
+  adminDecisionNote  String?      @map("admin_decision_note")
+  reviewedByAdminId  String?      @map("reviewed_by_admin_id") @db.Uuid
+  reviewedAt         DateTime?    @map("reviewed_at") @db.Timestamptz()
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription    UserSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  payment         Payment?         @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  ticket          SupportTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  reviewedByAdmin SuperAdmin?      @relation(fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("refund_requests")
+}
+
+// ==========================================
+// H. SUPPORT CENTER & NOTIFICATIONS
+// ==========================================
+
+model SupportTicket {
+  id              String         @id @default(uuid()) @db.Uuid
+  ticketNumber    String         @unique @map("ticket_number") @db.VarChar(30)
+  userId          String         @map("user_id") @db.Uuid
+  category        TicketCategory @default(GENERAL)
+  subject         String         @db.VarChar(200)
+  description     String
+  priority        TicketPriority @default(MEDIUM)
+  status          TicketStatus   @default(OPEN)
+  assignedAdminId String?        @map("assigned_admin_id") @db.Uuid
+  lastMessageAt   DateTime       @default(now()) @map("last_message_at") @db.Timestamptz()
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedAdmin SuperAdmin?     @relation(fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  messages      TicketMessage[]
+  refundRequest RefundRequest?
+
+  @@index([userId, status])
+  @@index([status, priority])
+  @@map("support_tickets")
+}
+
+model TicketMessage {
+  id          String           @id @default(uuid()) @db.Uuid
+  ticketId    String           @map("ticket_id") @db.Uuid
+  senderType  TicketSenderType @map("sender_type")
+  senderId    String           @map("sender_id") @db.Uuid
+  messageBody String           @map("message_body")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+
+  ticket      SupportTicket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  attachments TicketAttachment[]
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_messages")
+}
+
+model TicketAttachment {
+  id               String   @id @default(uuid()) @db.Uuid
+  messageId        String   @map("message_id") @db.Uuid
+  originalFilename String   @map("original_filename") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int      @map("size_bytes")
+  storageKey       String   @map("storage_key")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  message TicketMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_attachments")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String?          @map("user_id") @db.Uuid
+  adminId   String?          @map("admin_id") @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(160)
+  body      String
+  actionUrl String?          @map("action_url")
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+
+  user  User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admin SuperAdmin? @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([adminId, isRead, createdAt])
+  @@map("notifications")
+}
